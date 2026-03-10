@@ -1,0 +1,948 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>ROGUE ELEMENT | Modular Aerial Platform</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Chakra+Petch:wght@300;400;600;700;800&family=Rajdhani:wght@300;500;700;800&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <style>
+        :root {
+            --neon-red: #ff003c;
+            --neon-orange: #ff5e00;
+            --dark-bg: #050505;
+            --panel-bg: rgba(20, 20, 25, 0.7);
+        }
+        
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+        
+        body {
+            font-family: 'Rajdhani', sans-serif;
+            background: var(--dark-bg);
+            color: #ffffff;
+            overflow: hidden;
+            cursor: crosshair;
+        }
+        
+        .font-chakra {
+            font-family: 'Chakra Petch', sans-serif;
+        }
+        
+        /* Scanline Overlay */
+        .scanlines {
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            background: linear-gradient(
+                to bottom,
+                rgba(255,255,255,0),
+                rgba(255,255,255,0) 50%,
+                rgba(0,0,0,0.1) 50%,
+                rgba(0,0,0,0.1)
+            );
+            background-size: 100% 4px;
+            pointer-events: none;
+            z-index: 9999;
+            opacity: 0.3;
+        }
+        
+        /* Vignette */
+        .vignette {
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            background: radial-gradient(circle, transparent 40%, rgba(0,0,0,0.8) 100%);
+            pointer-events: none;
+            z-index: 9998;
+        }
+        
+        /* Slide Container */
+        .slide-container {
+            position: relative;
+            width: 100vw;
+            height: 100vh;
+            overflow: hidden;
+        }
+        
+        .slide {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            opacity: 0;
+            visibility: hidden;
+            transition: opacity 0.8s cubic-bezier(0.4, 0, 0.2, 1), visibility 0.8s;
+            padding: 2rem;
+            background: radial-gradient(ellipse at center, #0a0a0a 0%, #000000 100%);
+        }
+        
+        .slide.active {
+            opacity: 1;
+            visibility: visible;
+        }
+        
+        /* HUD Elements */
+        .hud-corner {
+            position: fixed;
+            width: 100px;
+            height: 100px;
+            border: 2px solid rgba(255, 0, 60, 0.3);
+            z-index: 100;
+        }
+        .hud-corner.tl { top: 20px; left: 20px; border-right: 0; border-bottom: 0; }
+        .hud-corner.tr { top: 20px; right: 20px; border-left: 0; border-bottom: 0; }
+        .hud-corner.bl { bottom: 20px; left: 20px; border-right: 0; border-top: 0; }
+        .hud-corner.br { bottom: 20px; right: 20px; border-left: 0; border-top: 0; }
+        
+        .hud-line {
+            position: fixed;
+            background: rgba(255, 0, 60, 0.2);
+            z-index: 100;
+        }
+        .hud-line.top { top: 20px; left: 120px; right: 120px; height: 1px; }
+        .hud-line.bottom { bottom: 20px; left: 120px; right: 120px; height: 1px; }
+        
+        /* Progress Ring */
+        .progress-ring {
+            position: fixed;
+            bottom: 40px;
+            right: 40px;
+            width: 60px;
+            height: 60px;
+            z-index: 200;
+        }
+        .slide-counter {
+            position: absolute;
+            top: 50%;
+            left: 50%;
+            transform: translate(-50%, -50%);
+            font-size: 14px;
+            font-weight: 700;
+            color: var(--neon-red);
+        }
+        
+        /* Navigation Arrows */
+        .nav-arrow {
+            position: fixed;
+            top: 50%;
+            transform: translateY(-50%);
+            width: 60px;
+            height: 60px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            cursor: pointer;
+            z-index: 200;
+            opacity: 0.5;
+            transition: all 0.3s;
+            border: 1px solid rgba(255, 0, 60, 0.3);
+            background: rgba(0, 0, 0, 0.5);
+        }
+        .nav-arrow:hover {
+            opacity: 1;
+            background: rgba(255, 0, 60, 0.2);
+            border-color: var(--neon-red);
+        }
+        .nav-arrow.prev { left: 40px; }
+        .nav-arrow.next { right: 40px; }
+        
+        /* Content Cards */
+        .rogue-card {
+            background: var(--panel-bg);
+            border: 1px solid rgba(255, 0, 60, 0.2);
+            backdrop-filter: blur(10px);
+            position: relative;
+            overflow: hidden;
+        }
+        .rogue-card::before {
+            content: '';
+            position: absolute;
+            top: 0;
+            left: -100%;
+            width: 100%;
+            height: 2px;
+            background: linear-gradient(90deg, transparent, var(--neon-red), transparent);
+            animation: scan 3s linear infinite;
+        }
+        @keyframes scan {
+            0% { left: -100%; }
+            100% { left: 100%; }
+        }
+        
+        /* Glitch Effect */
+        .glitch {
+            position: relative;
+        }
+        .glitch::before, .glitch::after {
+            content: attr(data-text);
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+        }
+        .glitch::before {
+            left: 2px;
+            text-shadow: -2px 0 #ff5e00;
+            clip: rect(24px, 550px, 90px, 0);
+            animation: glitch-anim 3s infinite linear alternate-reverse;
+        }
+        .glitch::after {
+            left: -2px;
+            text-shadow: -2px 0 #00fff9;
+            clip: rect(85px, 550px, 140px, 0);
+            animation: glitch-anim2 2.5s infinite linear alternate-reverse;
+        }
+        @keyframes glitch-anim {
+            0% { clip: rect(10px, 9999px, 85px, 0); }
+            20% { clip: rect(60px, 9999px, 15px, 0); }
+            40% { clip: rect(30px, 9999px, 95px, 0); }
+            60% { clip: rect(80px, 9999px, 5px, 0); }
+            80% { clip: rect(40px, 9999px, 70px, 0); }
+            100% { clip: rect(90px, 9999px, 30px, 0); }
+        }
+        @keyframes glitch-anim2 {
+            0% { clip: rect(65px, 9999px, 99px, 0); }
+            20% { clip: rect(20px, 9999px, 45px, 0); }
+            40% { clip: rect(75px, 9999px, 10px, 0); }
+            60% { clip: rect(35px, 9999px, 65px, 0); }
+            80% { clip: rect(95px, 9999px, 25px, 0); }
+            100% { clip: rect(15px, 9999px, 55px, 0); }
+        }
+        
+        /* Warning Stripes */
+        .warning-stripes {
+            background: repeating-linear-gradient(
+                45deg,
+                rgba(255, 0, 60, 0.1),
+                rgba(255, 0, 60, 0.1) 10px,
+                rgba(0, 0, 0, 0.2) 10px,
+                rgba(0, 0, 0, 0.2) 20px
+            );
+        }
+        
+        /* Responsive */
+        @media (max-width: 768px) {
+            .hud-corner { width: 50px; height: 50px; }
+            .nav-arrow { width: 40px; height: 40px; }
+            .nav-arrow.prev { left: 10px; }
+            .nav-arrow.next { right: 10px; }
+        }
+    </style>
+</head>
+<body>
+    <!-- Effects Layers -->
+    <div class="scanlines"></div>
+    <div class="vignette"></div>
+    
+    <!-- HUD Frame -->
+    <div class="hud-corner tl"></div>
+    <div class="hud-corner tr"></div>
+    <div class="hud-corner bl"></div>
+    <div class="hud-corner br"></div>
+    <div class="hud-line top"></div>
+    <div class="hud-line bottom"></div>
+    
+    <!-- Navigation -->
+    <div class="nav-arrow prev" onclick="prevSlide()">
+        <i class="fas fa-chevron-left text-xl"></i>
+    </div>
+    <div class="nav-arrow next" onclick="nextSlide()">
+        <i class="fas fa-chevron-right text-xl"></i>
+    </div>
+    
+    <!-- Progress Ring -->
+    <div class="progress-ring">
+        <div class="slide-counter"><span id="currentSlide">01</span>/<span id="totalSlides">10</span></div>
+    </div>
+
+    <!-- Slide Container -->
+    <div class="slide-container" id="slideContainer">
+        
+        <!-- Slide 1: Title -->
+        <div class="slide active" id="slide1">
+            <div class="max-w-7xl mx-auto w-full">
+                <div class="grid grid-cols-12 gap-8 items-center">
+                    <div class="col-span-12 lg:col-span-7">
+                        <div class="mb-4 flex items-center gap-4">
+                            <div class="w-12 h-1 bg-red-600"></div>
+                            <span class="font-chakra text-red-500 tracking-widest text-sm">SYSTEM_BREACH_DETECTED</span>
+                        </div>
+                        <h1 class="font-chakra text-7xl lg:text-9xl font-black mb-6 leading-none">
+                            <span class="glitch" data-text="ROGUE">ROGUE</span><br>
+                            <span class="text-transparent bg-clip-text bg-gradient-to-r from-red-600 to-orange-500">ELEMENT</span>
+                        </h1>
+                        <p class="text-2xl text-gray-400 mb-8 font-light max-w-2xl">
+                            The modular aerial platform that infiltrates industries. 
+                            <span class="text-red-500">No exposed propellers. No mission limits.</span>
+                        </p>
+                        <div class="flex gap-4">
+                            <button onclick="nextSlide()" class="px-8 py-4 bg-red-600 hover:bg-red-700 text-white font-bold tracking-wider transition-all border border-red-400 hover:shadow-[0_0_30px_rgba(255,0,60,0.5)]">
+                                INITIATE_SEQUENCE
+                            </button>
+                            <button class="px-8 py-4 border border-red-600 text-red-500 hover:bg-red-600/10 font-bold tracking-wider transition-all">
+                                DOWNLOAD_SPECS
+                            </button>
+                        </div>
+                    </div>
+                    <div class="col-span-12 lg:col-span-5 relative">
+                        <div class="aspect-square relative">
+                            <div class="absolute inset-0 border border-red-600/30 rounded-full animate-spin" style="animation-duration: 20s;"></div>
+                            <div class="absolute inset-4 border border-orange-500/20 rounded-full animate-spin" style="animation-duration: 15s; animation-direction: reverse;"></div>
+                            <div class="absolute inset-0 flex items-center justify-center">
+                                <i class="fas fa-drone text-8xl text-red-600/80"></i>
+                            </div>
+                            <div class="absolute top-0 right-0 w-32 h-32 border-t-2 border-r-2 border-red-600"></div>
+                            <div class="absolute bottom-0 left-0 w-32 h-32 border-b-2 border-l-2 border-red-600"></div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Slide 2: The Problem -->
+        <div class="slide" id="slide2">
+            <div class="max-w-7xl mx-auto w-full">
+                <div class="mb-12">
+                    <span class="font-chakra text-red-500 tracking-widest text-sm">// THREAT_ASSESSMENT</span>
+                    <h2 class="font-chakra text-5xl lg:text-7xl font-bold mt-4">THE_INDUSTRY<br><span class="text-gray-600">IS_COMPROMISED</span></h2>
+                </div>
+                
+                <div class="grid grid-cols-1 md:grid-cols-3 gap-6">
+                    <div class="rogue-card p-8 warning-stripes">
+                        <div class="text-6xl mb-4 text-red-600"><i class="fas fa-exclamation-triangle"></i></div>
+                        <h3 class="text-2xl font-bold mb-4 font-chakra">EXPOSED_ROTORS</h3>
+                        <p class="text-gray-400 mb-4">Traditional drones operate with lethal exposed blades. Cannot legally fly over people or critical infrastructure without extensive waivers.</p>
+                        <div class="text-red-500 font-mono text-sm">RISK_LEVEL: CRITICAL</div>
+                    </div>
+                    
+                    <div class="rogue-card p-8">
+                        <div class="text-6xl mb-4 text-orange-500"><i class="fas fa-lock"></i></div>
+                        <h3 class="text-2xl font-bold mb-4 font-chakra">RIGID_ARCHITECTURE</h3>
+                        <p class="text-gray-400 mb-4">Single-purpose design forces operators to maintain 5-10 different aircraft types. Custom integration takes months per payload.</p>
+                        <div class="text-orange-500 font-mono text-sm">EFFICIENCY: 23%</div>
+                    </div>
+                    
+                    <div class="rogue-card p-8">
+                        <div class="text-6xl mb-4 text-red-800"><i class="fas fa-dollar-sign"></i></div>
+                        <h3 class="text-2xl font-bold mb-4 font-chakra">ECONOMIC_DRAIN</h3>
+                        <p class="text-gray-400 mb-4">Fleet complexity multiplies maintenance, training, and certification costs. 78% of commercial fleets sit idle due to mission mismatch.</p>
+                        <div class="text-red-800 font-mono text-sm">WASTAGE: $2.4B/YR</div>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Slide 3: The Solution -->
+        <div class="slide" id="slide3">
+            <div class="max-w-7xl mx-auto w-full">
+                <div class="grid grid-cols-12 gap-12">
+                    <div class="col-span-12 lg:col-span-5">
+                        <span class="font-chakra text-red-500 tracking-widest text-sm">// COUNTERMEASURES_DEPLOYED</span>
+                        <h2 class="font-chakra text-5xl font-bold mt-4 mb-8">ROGUE_ELEMENT<br>PROTOCOL</h2>
+                        
+                        <div class="space-y-6">
+                            <div class="flex gap-4 items-start">
+                                <div class="w-12 h-12 bg-red-600/20 border border-red-600 flex items-center justify-center flex-shrink-0">
+                                    <span class="font-chakra font-bold text-red-600">01</span>
+                                </div>
+                                <div>
+                                    <h4 class="font-bold text-lg mb-1">ENCLOSED_JET_PODS</h4>
+                                    <p class="text-gray-400 text-sm">Four independent ducted fans with variable pitch. Zero exposed blades. Category 4 operations certified.</p>
+                                </div>
+                            </div>
+                            
+                            <div class="flex gap-4 items-start">
+                                <div class="w-12 h-12 bg-red-600/20 border border-red-600 flex items-center justify-center flex-shrink-0">
+                                    <span class="font-chakra font-bold text-red-600">02</span>
+                                </div>
+                                <div>
+                                    <h4 class="font-bold text-lg mb-1">THRUST_VECTORING</h4>
+                                    <p class="text-gray-400 text-sm">Six-degree freedom of movement. Precision station-keeping within 2cm. Dynamic wind compensation.</p>
+                                </div>
+                            </div>
+                            
+                            <div class="flex gap-4 items-start">
+                                <div class="w-12 h-12 bg-red-600/20 border border-red-600 flex items-center justify-center flex-shrink-0">
+                                    <span class="font-chakra font-bold text-red-600">03</span>
+                                </div>
+                                <div>
+                                    <h4 class="font-bold text-lg mb-1">MODULAR_BAY</h4>
+                                    <p class="text-gray-400 text-sm">Universal hard-point interface. Tool-less swap in 60 seconds. Standardized power, data, and mechanical connections.</p>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                    
+                    <div class="col-span-12 lg:col-span-7 relative">
+                        <div class="aspect-video bg-black/50 border border-red-600/30 relative overflow-hidden flex items-center justify-center">
+                            <div class="text-center">
+                                <i class="fas fa-drone text-9xl text-red-600/30 mb-4"></i>
+                                <div class="flex justify-center gap-8 mt-8">
+                                    <div class="text-center">
+                                        <div class="w-16 h-16 border-2 border-red-600 rounded-full flex items-center justify-center mb-2">
+                                            <i class="fas fa-fan text-red-600"></i>
+                                        </div>
+                                        <span class="text-xs text-gray-500">POD_01</span>
+                                    </div>
+                                    <div class="text-center">
+                                        <div class="w-16 h-16 border-2 border-red-600 rounded-full flex items-center justify-center mb-2">
+                                            <i class="fas fa-fan text-red-600"></i>
+                                        </div>
+                                        <span class="text-xs text-gray-500">POD_02</span>
+                                    </div>
+                                    <div class="text-center">
+                                        <div class="w-16 h-16 border-2 border-red-600 rounded-full flex items-center justify-center mb-2">
+                                            <i class="fas fa-fan text-red-600"></i>
+                                        </div>
+                                        <span class="text-xs text-gray-500">POD_03</span>
+                                    </div>
+                                    <div class="text-center">
+                                        <div class="w-16 h-16 border-2 border-red-600 rounded-full flex items-center justify-center mb-2">
+                                            <i class="fas fa-fan text-red-600"></i>
+                                        </div>
+                                        <span class="text-xs text-gray-500">POD_04</span>
+                                    </div>
+                                </div>
+                            </div>
+                            <div class="absolute top-4 left-4 font-mono text-xs text-red-600">SCHEMATIC_VIEW: CLASSIFIED</div>
+                            <div class="absolute bottom-4 right-4 font-mono text-xs text-red-600">VECTORING: ACTIVE</div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Slide 4: Platform Classes -->
+        <div class="slide" id="slide4">
+            <div class="max-w-7xl mx-auto w-full">
+                <div class="text-center mb-16">
+                    <span class="font-chakra text-red-500 tracking-widest text-sm">// PLATFORM_VARIANTS</span>
+                    <h2 class="font-chakra text-6xl font-bold mt-4">SIZE_CLASSES</h2>
+                </div>
+                
+                <div class="grid grid-cols-1 md:grid-cols-3 gap-8">
+                    <div class="rogue-card p-8 relative group">
+                        <div class="absolute top-0 right-0 w-20 h-20 bg-red-600/10 -mr-10 -mt-10 rotate-45"></div>
+                        <div class="text-center mb-6">
+                            <i class="fas fa-paper-plane text-6xl text-red-600 mb-4 group-hover:scale-110 transition-transform"></i>
+                            <h3 class="font-chakra text-3xl font-bold">ROGUE_S</h3>
+                            <span class="text-red-500 font-mono text-sm">STEALTH_CLASS</span>
+                        </div>
+                        <div class="space-y-3 font-mono text-sm mb-6">
+                            <div class="flex justify-between border-b border-gray-800 pb-2">
+                                <span class="text-gray-500">PAYLOAD</span>
+                                <span class="text-white">2_KG_MAX</span>
+                            </div>
+                            <div class="flex justify-between border-b border-gray-800 pb-2">
+                                <span class="text-gray-500">ENDURANCE</span>
+                                <span class="text-white">45_MIN</span>
+                            </div>
+                            <div class="flex justify-between border-b border-gray-800 pb-2">
+                                <span class="text-gray-500">RANGE</span>
+                                <span class="text-white">10_KM</span>
+                            </div>
+                        </div>
+                        <div class="flex flex-wrap gap-2">
+                            <span class="px-2 py-1 bg-red-900/30 border border-red-600/30 text-xs">POOL_SAFETY</span>
+                            <span class="px-2 py-1 bg-red-900/30 border border-red-600/30 text-xs">SECURITY</span>
+                        </div>
+                    </div>
+                    
+                    <div class="rogue-card p-8 relative group border-red-600">
+                        <div class="absolute -top-3 left-1/2 -translate-x-1/2 bg-red-600 px-4 py-1 text-xs font-bold tracking-wider">PRIMARY_ASSET</div>
+                        <div class="text-center mb-6">
+                            <i class="fas fa-plane text-6xl text-red-600 mb-4 group-hover:scale-110 transition-transform"></i>
+                            <h3 class="font-chakra text-3xl font-bold">ROGUE_M</h3>
+                            <span class="text-red-500 font-mono text-sm">TACTICAL_CLASS</span>
+                        </div>
+                        <div class="space-y-3 font-mono text-sm mb-6">
+                            <div class="flex justify-between border-b border-gray-800 pb-2">
+                                <span class="text-gray-500">PAYLOAD</span>
+                                <span class="text-white">8_KG_MAX</span>
+                            </div>
+                            <div class="flex justify-between border-b border-gray-800 pb-2">
+                                <span class="text-gray-500">ENDURANCE</span>
+                                <span class="text-white">60_MIN</span>
+                            </div>
+                            <div class="flex justify-between border-b border-gray-800 pb-2">
+                                <span class="text-gray-500">RANGE</span>
+                                <span class="text-white">25_KM</span>
+                            </div>
+                        </div>
+                        <div class="flex flex-wrap gap-2">
+                            <span class="px-2 py-1 bg-red-900/30 border border-red-600/30 text-xs">EMS_RESPONSE</span>
+                            <span class="px-2 py-1 bg-red-900/30 border border-red-600/30 text-xs">INFRASTRUCTURE</span>
+                        </div>
+                    </div>
+                    
+                    <div class="rogue-card p-8 relative group">
+                        <div class="absolute top-0 right-0 w-20 h-20 bg-orange-600/10 -mr-10 -mt-10 rotate-45"></div>
+                        <div class="text-center mb-6">
+                            <i class="fas fa-rocket text-6xl text-orange-600 mb-4 group-hover:scale-110 transition-transform"></i>
+                            <h3 class="font-chakra text-3xl font-bold">ROGUE_L</h3>
+                            <span class="text-orange-500 font-mono text-sm">HEAVY_CLASS</span>
+                        </div>
+                        <div class="space-y-3 font-mono text-sm mb-6">
+                            <div class="flex justify-between border-b border-gray-800 pb-2">
+                                <span class="text-gray-500">PAYLOAD</span>
+                                <span class="text-white">25_KG_MAX</span>
+                            </div>
+                            <div class="flex justify-between border-b border-gray-800 pb-2">
+                                <span class="text-gray-500">ENDURANCE</span>
+                                <span class="text-white">90_MIN</span>
+                            </div>
+                            <div class="flex justify-between border-b border-gray-800 pb-2">
+                                <span class="text-gray-500">RANGE</span>
+                                <span class="text-white">50_KM</span>
+                            </div>
+                        </div>
+                        <div class="flex flex-wrap gap-2">
+                            <span class="px-2 py-1 bg-orange-900/30 border border-orange-600/30 text-xs">FIRE_RESPONSE</span>
+                            <span class="px-2 py-1 bg-orange-900/30 border border-orange-600/30 text-xs">CARGO</span>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Slide 5: Module Matrix -->
+        <div class="slide" id="slide5">
+            <div class="max-w-7xl mx-auto w-full">
+                <div class="mb-12">
+                    <span class="font-chakra text-red-500 tracking-widest text-sm">// ARSENAL_OVERVIEW</span>
+                    <h2 class="font-chakra text-6xl font-bold mt-4">MISSION_MODULES</h2>
+                </div>
+                
+                <div class="grid grid-cols-2 md:grid-cols-4 gap-4">
+                    <div class="rogue-card p-6 hover:bg-red-900/20 transition-all cursor-pointer group">
+                        <i class="fas fa-heartbeat text-4xl text-red-600 mb-4 group-hover:scale-110 transition-transform"></i>
+                        <h4 class="font-bold text-lg mb-2">EMS_FIRST_RESPONDER</h4>
+                        <p class="text-xs text-gray-400">AED, trauma kits, naloxone delivery.</p>
+                        <div class="mt-4 text-xs font-mono text-red-600">COMPAT: M/L</div>
+                    </div>
+                    
+                    <div class="rogue-card p-6 hover:bg-red-900/20 transition-all cursor-pointer group">
+                        <i class="fas fa-parachute-box text-4xl text-red-600 mb-4 group-hover:scale-110 transition-transform"></i>
+                        <h4 class="font-bold text-lg mb-2">LINE_DEPLOYMENT</h4>
+                        <p class="text-xs text-gray-400">Ultra-high-strength guide lines for rescue.</p>
+                        <div class="mt-4 text-xs font-mono text-red-600">COMPAT: M/L</div>
+                    </div>
+                    
+                    <div class="rogue-card p-6 hover:bg-red-900/20 transition-all cursor-pointer group">
+                        <i class="fas fa-fire-extinguisher text-4xl text-orange-600 mb-4 group-hover:scale-110 transition-transform"></i>
+                        <h4 class="font-bold text-lg mb-2">FIRE_HOSE_ASSIST</h4>
+                        <p class="text-xs text-gray-400">Vertical hose deployment in urban environments.</p>
+                        <div class="mt-4 text-xs font-mono text-orange-600">COMPAT: L</div>
+                    </div>
+                    
+                    <div class="rogue-card p-6 hover:bg-red-900/20 transition-all cursor-pointer group">
+                        <i class="fas fa-swimming-pool text-4xl text-cyan-600 mb-4 group-hover:scale-110 transition-transform"></i>
+                        <h4 class="font-bold text-lg mb-2">POOL_BUDDY</h4>
+                        <p class="text-xs text-gray-400">AI lifeguard, chemical monitoring.</p>
+                        <div class="mt-4 text-xs font-mono text-cyan-600">COMPAT: S</div>
+                    </div>
+                    
+                    <div class="rogue-card p-6 hover:bg-red-900/20 transition-all cursor-pointer group">
+                        <i class="fas fa-shield-alt text-4xl text-red-600 mb-4 group-hover:scale-110 transition-transform"></i>
+                        <h4 class="font-bold text-lg mb-2">SECURITY_COMMAND</h4>
+                        <p class="text-xs text-gray-400">Mobile patrol, LPR, thermal imaging.</p>
+                        <div class="mt-4 text-xs font-mono text-red-600">COMPAT: S/M</div>
+                    </div>
+                    
+                    <div class="rogue-card p-6 hover:bg-red-900/20 transition-all cursor-pointer group">
+                        <i class="fas fa-bolt text-4xl text-yellow-600 mb-4 group-hover:scale-110 transition-transform"></i>
+                        <h4 class="font-bold text-lg mb-2">FLYING_MICROGRID</h4>
+                        <p class="text-xs text-gray-400">10kWh emergency power, grid stabilization.</p>
+                        <div class="mt-4 text-xs font-mono text-yellow-600">COMPAT: L</div>
+                    </div>
+                    
+                    <div class="rogue-card p-6 hover:bg-red-900/20 transition-all cursor-pointer group">
+                        <i class="fas fa-drafting-compass text-4xl text-purple-600 mb-4 group-hover:scale-110 transition-transform"></i>
+                        <h4 class="font-bold text-lg mb-2">BIM_SURVEYOR</h4>
+                        <p class="text-xs text-gray-400">LiDAR, photogrammetry, real-time BIM.</p>
+                        <div class="mt-4 text-xs font-mono text-purple-600">COMPAT: M</div>
+                    </div>
+                    
+                    <div class="rogue-card p-6 hover:bg-red-900/20 transition-all cursor-pointer group">
+                        <i class="fas fa-box text-4xl text-green-600 mb-4 group-hover:scale-110 transition-transform"></i>
+                        <h4 class="font-bold text-lg mb-2">CARGO_RELAY</h4>
+                        <p class="text-xs text-gray-400">15-50kg urban delivery.</p>
+                        <div class="mt-4 text-xs font-mono text-green-600">COMPAT: M/L</div>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Slide 6: Competitive Analysis -->
+        <div class="slide" id="slide6">
+            <div class="max-w-7xl mx-auto w-full">
+                <div class="mb-12">
+                    <span class="font-chakra text-red-500 tracking-widest text-sm">// COMPETITIVE_INTEL</span>
+                    <h2 class="font-chakra text-6xl font-bold mt-4">THREAT_COMPARISON</h2>
+                </div>
+                
+                <div class="overflow-x-auto">
+                    <table class="w-full text-left border-collapse">
+                        <thead>
+                            <tr class="border-b-2 border-red-600">
+                                <th class="pb-4 font-chakra text-gray-500">CAPABILITY</th>
+                                <th class="pb-4 font-chakra text-gray-600">TRADITIONAL_DRONES</th>
+                                <th class="pb-4 font-chakra text-red-600">ROGUE_ELEMENT</th>
+                            </tr>
+                        </thead>
+                        <tbody class="font-mono text-sm">
+                            <tr class="border-b border-gray-800">
+                                <td class="py-4 text-gray-400">Propulsion Safety</td>
+                                <td class="py-4"><span class="text-red-800"><i class="fas fa-times mr-2"></i>EXPOSED_BLADES</span></td>
+                                <td class="py-4"><span class="text-red-600"><i class="fas fa-check mr-2"></i>FULLY_ENCLOSED</span></td>
+                            </tr>
+                            <tr class="border-b border-gray-800">
+                                <td class="py-4 text-gray-400">Operations Over People</td>
+                                <td class="py-4"><span class="text-red-800"><i class="fas fa-times mr-2"></i>WAIVERS_REQUIRED</span></td>
+                                <td class="py-4"><span class="text-red-600"><i class="fas fa-check mr-2"></i>CAT_4_CERTIFIED</span></td>
+                            </tr>
+                            <tr class="border-b border-gray-800">
+                                <td class="py-4 text-gray-400">Mission Flexibility</td>
+                                <td class="py-4"><span class="text-red-800"><i class="fas fa-times mr-2"></i>SINGLE_PURPOSE</span></td>
+                                <td class="py-4"><span class="text-red-600"><i class="fas fa-check mr-2"></i>MODULAR_SWAP</span></td>
+                            </tr>
+                            <tr class="border-b border-gray-800">
+                                <td class="py-4 text-gray-400">Interior Flight</td>
+                                <td class="py-4"><span class="text-red-800"><i class="fas fa-times mr-2"></i>HIGH_RISK</span></td>
+                                <td class="py-4"><span class="text-red-600"><i class="fas fa-check mr-2"></i>SAFE_CERTIFIED</span></td>
+                            </tr>
+                            <tr>
+                                <td class="py-4 text-gray-400">Fleet Standardization</td>
+                                <td class="py-4"><span class="text-red-800"><i class="fas fa-times mr-2"></i>MULTIPLE_TYPES</span></td>
+                                <td class="py-4"><span class="text-red-600"><i class="fas fa-check mr-2"></i>ONE_PLATFORM</span></td>
+                            </tr>
+                        </tbody>
+                    </table>
+                </div>
+                
+                <div class="grid grid-cols-3 gap-6 mt-12">
+                    <div class="text-center">
+                        <div class="text-5xl font-bold text-red-600 font-chakra">60_SEC</div>
+                        <p class="text-gray-500 text-sm mt-2">MODULE_SWAP_TIME</p>
+                    </div>
+                    <div class="text-center">
+                        <div class="text-5xl font-bold text-red-600 font-chakra">5-10x</div>
+                        <p class="text-gray-500 text-sm mt-2">FLEET_UTILIZATION</p>
+                    </div>
+                    <div class="text-center">
+                        <div class="text-5xl font-bold text-red-600 font-chakra">$2.4B</div>
+                        <p class="text-gray-500 text-sm mt-2">ANNUAL_WASTAGE_ELIMINATED</p>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Slide 7: Business Model -->
+        <div class="slide" id="slide7">
+            <div class="max-w-7xl mx-auto w-full">
+                <div class="grid grid-cols-12 gap-12">
+                    <div class="col-span-12 lg:col-span-5">
+                        <span class="font-chakra text-red-500 tracking-widest text-sm">// REVENUE_ARCHITECTURE</span>
+                        <h2 class="font-chakra text-5xl font-bold mt-4 mb-8">PROFIT<br>MECHANISM</h2>
+                        
+                        <div class="space-y-6">
+                            <div class="rogue-card p-6 border-l-4 border-red-600">
+                                <div class="flex justify-between items-center mb-2">
+                                    <h4 class="font-bold">HARDWARE_SALES</h4>
+                                    <span class="text-red-600 font-bold">35-40%</span>
+                                </div>
+                                <p class="text-sm text-gray-400">Platform + Module ecosystem sales</p>
+                            </div>
+                            
+                            <div class="rogue-card p-6 border-l-4 border-orange-600">
+                                <div class="flex justify-between items-center mb-2">
+                                    <h4 class="font-bold">MODULE_ECOSYSTEM</h4>
+                                    <span class="text-orange-600 font-bold">50-60%</span>
+                                </div>
+                                <p class="text-sm text-gray-400">Sales + 30% rev share on 3rd party</p>
+                            </div>
+                            
+                            <div class="rogue-card p-6 border-l-4 border-yellow-600">
+                                <div class="flex justify-between items-center mb-2">
+                                    <h4 class="font-bold">PILOT_SERVICES</h4>
+                                    <span class="text-yellow-600 font-bold">60-70%</span>
+                                </div>
+                                <p class="text-sm text-gray-400">Certified ops $200-400/hr</p>
+                            </div>
+                        </div>
+                    </div>
+                    
+                    <div class="col-span-12 lg:col-span-7 flex items-center">
+                        <div class="w-full">
+                            <div class="rogue-card p-8 mb-6">
+                                <h3 class="font-chakra text-2xl font-bold mb-4 text-center">THE_ANDROID_STRATEGY</h3>
+                                <p class="text-center text-gray-400 mb-8">Open-source flight stack attracts developers. Certified marketplace enables ecosystem. Hardware certification creates industry standard.</p>
+                                
+                                <div class="flex justify-around">
+                                    <div class="text-center group">
+                                        <div class="w-20 h-20 mx-auto mb-4 border-2 border-red-600 rounded-full flex items-center justify-center group-hover:bg-red-600/20 transition-all">
+                                            <i class="fas fa-code text-3xl text-red-600"></i>
+                                        </div>
+                                        <div class="font-bold">OPEN_SOURCE</div>
+                                        <div class="text-xs text-gray-500">PX4/ArduPilot</div>
+                                    </div>
+                                    <div class="text-center group">
+                                        <div class="w-20 h-20 mx-auto mb-4 border-2 border-orange-600 rounded-full flex items-center justify-center group-hover:bg-orange-600/20 transition-all">
+                                            <i class="fas fa-store text-3xl text-orange-600"></i>
+                                        </div>
+                                        <div class="font-bold">MARKETPLACE</div>
+                                        <div class="text-xs text-gray-500">30% Rev Share</div>
+                                    </div>
+                                    <div class="text-center group">
+                                        <div class="w-20 h-20 mx-auto mb-4 border-2 border-red-800 rounded-full flex items-center justify-center group-hover:bg-red-800/20 transition-all">
+                                            <i class="fas fa-certificate text-3xl text-red-800"></i>
+                                        </div>
+                                        <div class="font-bold">CERTIFICATION</div>
+                                        <div class="text-xs text-gray-500">Industry Standard</div>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Slide 8: Strategic Assets -->
+        <div class="slide" id="slide8">
+            <div class="max-w-7xl mx-auto w-full">
+                <div class="mb-12">
+                    <span class="font-chakra text-red-500 tracking-widest text-sm">// STRATEGIC_LEVERAGE</span>
+                    <h2 class="font-chakra text-6xl font-bold mt-4">WAR_CHEST</h2>
+                </div>
+                
+                <div class="grid grid-cols-2 gap-6">
+                    <div class="rogue-card p-8">
+                        <h3 class="font-chakra text-2xl font-bold mb-6 flex items-center gap-3">
+                            <i class="fas fa-network-wired text-red-600"></i>
+                            GREENSMART_ECOSYSTEM
+                        </h3>
+                        <ul class="space-y-4">
+                            <li class="flex items-start gap-3">
+                                <span class="text-red-600 font-mono">[01]</span>
+                                <div>
+                                    <strong class="block">300_BUILDING_RELATIONSHIPS</strong>
+                                    <span class="text-sm text-gray-400">Tony Rampling network for pilot deployment</span>
+                                </div>
+                            </li>
+                            <li class="flex items-start gap-3">
+                                <span class="text-red-600 font-mono">[02]</span>
+                                <div>
+                                    <strong class="block">BLOCKSMART_CONSTRUCTION</strong>
+                                    <span class="text-sm text-gray-400">BIM-integrated survey module integration</span>
+                                </div>
+                            </li>
+                            <li class="flex items-start gap-3">
+                                <span class="text-red-600 font-mono">[03]</span>
+                                <div>
+                                    <strong class="block">EBC_TAX_CREDITS</strong>
+                                    <span class="text-sm text-gray-400">30% refundable on R&D equipment</span>
+                                </div>
+                            </li>
+                        </ul>
+                    </div>
+                    
+                    <div class="rogue-card p-8">
+                        <h3 class="font-chakra text-2xl font-bold mb-6 flex items-center gap-3">
+                            <i class="fas fa-battery-full text-orange-600"></i>
+                            BYD_SUPPLY_CHAIN
+                        </h3>
+                        <ul class="space-y-4">
+                            <li class="flex items-start gap-3">
+                                <span class="text-orange-600 font-mono">[01]</span>
+                                <div>
+                                    <strong class="block">BLADE_BATTERY_TECH</strong>
+                                    <span class="text-sm text-gray-400">Aviation-certified power modules</span>
+                                </div>
+                            </li>
+                            <li class="flex items-start gap-3">
+                                <span class="text-orange-600 font-mono">[02]</span>
+                                <div>
+                                    <strong class="block">SUPPLY_CHAIN_PRICING</strong>
+                                    <span class="text-sm text-gray-400">15% below retail via Tina partnership</span>
+                                </div>
+                            </li>
+                            <li class="flex items-start gap-3">
+                                <span class="text-orange-600 font-mono">[03]</span>
+                                <div>
+                                    <strong class="block">V2G_INTEGRATION</strong>
+                                    <span class="text-sm text-gray-400">Grid services capability</span>
+                                </div>
+                            </li>
+                        </ul>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Slide 9: Roadmap -->
+        <div class="slide" id="slide9">
+            <div class="max-w-7xl mx-auto w-full">
+                <div class="mb-12">
+                    <span class="font-chakra text-red-500 tracking-widest text-sm">// IMPLEMENTATION</span>
+                    <h2 class="font-chakra text-6xl font-bold mt-4">OPERATIONS_TIMELINE</h2>
+                </div>
+                
+                <div class="relative">
+                    <div class="absolute left-8 top-0 bottom-0 w-0.5 bg-red-600/30"></div>
+                    
+                    <div class="space-y-8">
+                        <div class="flex gap-8 items-start">
+                            <div class="w-16 h-16 bg-red-600 rounded-full flex items-center justify-center flex-shrink-0 relative z-10">
+                                <span class="font-chakra font-bold">01</span>
+                            </div>
+                            <div class="rogue-card p-6 flex-1">
+                                <div class="flex justify-between items-start mb-2">
+                                    <h3 class="text-xl font-bold">PHASE_1: FOUNDATION</h3>
+                                    <span class="text-red-600 font-mono text-sm">MONTHS_1-6</span>
+                                </div>
+                                <p class="text-gray-400">Enclosed pod proof-of-concept, thrust vectoring demo, provisional patents, Transport Canada pre-application</p>
+                            </div>
+                        </div>
+                        
+                        <div class="flex gap-8 items-start">
+                            <div class="w-16 h-16 bg-orange-600 rounded-full flex items-center justify-center flex-shrink-0 relative z-10">
+                                <span class="font-chakra font-bold">02</span>
+                            </div>
+                            <div class="rogue-card p-6 flex-1">
+                                <div class="flex justify-between items-start mb-2">
+                                    <h3 class="text-xl font-bold">PHASE_2: VALIDATION</h3>
+                                    <span class="text-orange-600 font-mono text-sm">MONTHS_6-12</span>
+                                </div>
+                                <p class="text-gray-400">Pilot partnerships with BC Wildfire, Vancouver Fire, GreenSmart buildings. $2M seed round with EBC credits.</p>
+                            </div>
+                        </div>
+                        
+                        <div class="flex gap-8 items-start">
+                            <div class="w-16 h-16 bg-red-800 rounded-full flex items-center justify-center flex-shrink-0 relative z-10">
+                                <span class="font-chakra font-bold">03</span>
+                            </div>
+                            <div class="rogue-card p-6 flex-1">
+                                <div class="flex justify-between items-start mb-2">
+                                    <h3 class="text-xl font-bold">PHASE_3: DEPLOYMENT</h3>
+                                    <span class="text-red-800 font-mono text-sm">MONTHS_12-18</span>
+                                </div>
+                                <p class="text-gray-400">Type certification, first commercial deployments, production facility North Vancouver, Series A $10M.</p>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Slide 10: Vision -->
+        <div class="slide" id="slide10">
+            <div class="max-w-4xl mx-auto w-full text-center">
+                <div class="mb-12">
+                    <i class="fas fa-crosshairs text-6xl text-red-600 mb-6 animate-pulse"></i>
+                    <h2 class="font-chakra text-6xl font-black mb-6">
+                        THE_FUTURE_IS<br>
+                        <span class="text-transparent bg-clip-text bg-gradient-to-r from-red-600 to-orange-500">MODULAR</span>
+                    </h2>
+                    <p class="text-2xl text-gray-300 leading-relaxed max-w-3xl mx-auto">
+                        Become the <span class="text-red-500 font-bold">Android of Aerial Robotics</span>—the open platform standard that enables thousands of specialized applications without requiring thousands of specialized aircraft.
+                    </p>
+                </div>
+                
+                <div class="grid grid-cols-3 gap-8 mb-12">
+                    <div class="rogue-card p-6">
+                        <div class="text-4xl font-bold text-red-600 mb-2">2026</div>
+                        <p class="text-gray-400">Prototype Validation</p>
+                    </div>
+                    <div class="rogue-card p-6">
+                        <div class="text-4xl font-bold text-orange-600 mb-2">2028</div>
+                        <p class="text-gray-400">Certified Platform</p>
+                    </div>
+                    <div class="rogue-card p-6">
+                        <div class="text-4xl font-bold text-red-800 mb-2">2030</div>
+                        <p class="text-gray-400">Global Standard</p>
+                    </div>
+                </div>
+                
+                <div class="flex justify-center gap-4">
+                    <button onclick="location.reload()" class="px-8 py-4 bg-red-600 hover:bg-red-700 text-white font-bold tracking-wider transition-all border border-red-400">
+                        <i class="fas fa-redo mr-2"></i>REPLAY
+                    </button>
+                    <button onclick="alert('Contact: info@rogueelement.io')" class="px-8 py-4 border border-red-600 text-red-500 hover:bg-red-600/10 font-bold tracking-wider transition-all">
+                        <i class="fas fa-envelope mr-2"></i>CONTACT
+                    </button>
+                </div>
+            </div>
+        </div>
+
+    </div>
+
+    <script>
+        let currentSlide = 1;
+        const totalSlides = 10;
+        
+        function updateSlide() {
+            document.querySelectorAll('.slide').forEach((slide, index) => {
+                slide.classList.remove('active');
+                if (index + 1 === currentSlide) {
+                    slide.classList.add('active');
+                }
+            });
+            
+            document.getElementById('currentSlide').textContent = currentSlide.toString().padStart(2, '0');
+            document.getElementById('totalSlides').textContent = totalSlides.toString().padStart(2, '0');
+        }
+        
+        function nextSlide() {
+            if (currentSlide < totalSlides) {
+                currentSlide++;
+                updateSlide();
+            }
+        }
+        
+        function prevSlide() {
+            if (currentSlide > 1) {
+                currentSlide--;
+                updateSlide();
+            }
+        }
+        
+        document.addEventListener('keydown', (e) => {
+            if (e.key === 'ArrowRight' || e.key === ' ') {
+                e.preventDefault();
+                nextSlide();
+            } else if (e.key === 'ArrowLeft') {
+                e.preventDefault();
+                prevSlide();
+            }
+        });
+        
+        let touchStartX = 0;
+        document.addEventListener('touchstart', (e) => {
+            touchStartX = e.changedTouches[0].screenX;
+        });
+        
+        document.addEventListener('touchend', (e) => {
+            const touchEndX = e.changedTouches[0].screenX;
+            if (touchEndX < touchStartX - 50) nextSlide();
+            if (touchEndX > touchStartX + 50) prevSlide();
+        });
+        
+        updateSlide();
+    </script>
+</body>
+</html>
